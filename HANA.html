@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HANA — HACCP Automated Navigational Assistant</title>
+<style>
+  @keyframes hana-bounce {
+    0%,80%,100% { transform: translateY(0); }
+    40%         { transform: translateY(-5px); }
+  }
+  @keyframes hana-up {
+    from { opacity:0; transform:translateY(10px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+  @keyframes hana-pulse {
+    0%,100% { opacity:1; }
+    50%     { opacity:.35; }
+  }
+  *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+  html { height:100%; }
+  body {
+    min-height: 100vh;
+    background: #060d06;
+    color: #d1fae5;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    display: flex;
+    flex-direction: column;
+  }
+  .hana-scanlines {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,255,70,.012) 2px, rgba(0,255,70,.012) 4px
+    );
+  }
+  .hana-glow-tl {
+    position: fixed; top:0; left:0; width:320px; height:320px; pointer-events:none; z-index:0;
+    background: radial-gradient(ellipse at top left, rgba(74,222,128,.07) 0%, transparent 70%);
+  }
+  .hana-glow-br {
+    position: fixed; bottom:0; right:0; width:420px; height:420px; pointer-events:none; z-index:0;
+    background: radial-gradient(ellipse at bottom right, rgba(74,222,128,.04) 0%, transparent 70%);
+  }
+  .hana-header {
+    position: sticky; top:0; z-index:20;
+    border-bottom: 1px solid rgba(74,222,128,.18);
+    padding: 13px 22px;
+    display: flex; align-items: center; gap: 13px;
+    background: rgba(6,13,6,.94);
+    backdrop-filter: blur(12px);
+  }
+  .hana-logo {
+    width:38px; height:38px; border-radius:8px; flex-shrink:0;
+    border:1px solid rgba(74,222,128,.38); background:rgba(74,222,128,.08);
+    display:flex; align-items:center; justify-content:center; font-size:17px;
+  }
+  .hana-title { font-size:15px; font-weight:700; color:#f0fdf4; letter-spacing:.04em; }
+  .hana-sub   { font-size:10px; color:#4ade80; letter-spacing:.1em; text-transform:uppercase; margin-top:1px; }
+  .hana-status { margin-left:auto; display:flex; align-items:center; gap:6px; }
+  .hana-dot    { width:7px; height:7px; border-radius:50%; background:#4ade80; animation: hana-pulse 2s infinite; }
+  .hana-status-label { font-size:10px; letter-spacing:.06em; color:#6ee7b7; }
+  /* Chat layout */
+  #app {
+    flex:1; display:flex; flex-direction:column;
+    max-width:740px; width:100%; margin:0 auto;
+    padding:0 16px; position:relative; z-index:1;
+  }
+  #messages {
+    flex:1; padding:22px 0;
+    display:flex; flex-direction:column; gap:18px;
+    overflow-y:auto;
+  }
+  #messages::-webkit-scrollbar { width:3px; }
+  #messages::-webkit-scrollbar-track { background:transparent; }
+  #messages::-webkit-scrollbar-thumb { background:#166534; border-radius:2px; }
+  /* Welcome */
+  #welcome {
+    flex:1; display:flex; flex-direction:column; justify-content:center;
+    padding:36px 0; animation:hana-up .55s ease;
+  }
+  .w-tag { font-size:10px; color:#4ade80; letter-spacing:.15em; text-transform:uppercase; margin-bottom:8px; }
+  .w-h1  { font-size:clamp(26px,4.5vw,40px); font-weight:400; color:#f0fdf4; line-height:1.2; letter-spacing:-.02em; margin-bottom:10px; }
+  .w-h1 em { color:#4ade80; font-style:italic; }
+  .w-p  { font-size:14px; color:#6ee7b7; line-height:1.65; max-width:500px; margin-bottom:30px; }
+  .sug-label { font-size:10px; color:#4ade80; letter-spacing:.1em; text-transform:uppercase; margin-bottom:10px; }
+  .suggestions { display:flex; flex-wrap:wrap; gap:8px; }
+  .sug-btn {
+    background:transparent; border:1px solid rgba(74,222,128,.22);
+    color:#a7f3d0; padding:8px 13px; border-radius:6px;
+    font-size:12px; cursor:pointer; font-family:inherit;
+    line-height:1.4; text-align:left; transition:all .15s;
+  }
+  .sug-btn:hover { border-color:rgba(74,222,128,.55); background:rgba(74,222,128,.06); color:#f0fdf4; }
+  /* Messages */
+  .hana-msg { animation:hana-up .28s ease; }
+  .hana-msg.user { display:flex; justify-content:flex-end; }
+  .hana-msg.bot  { display:flex; justify-content:flex-start; }
+  .bubble-user {
+    background:rgba(74,222,128,.11); border:1px solid rgba(74,222,128,.22);
+    border-radius:12px 12px 3px 12px; padding:11px 15px;
+    max-width:82%; font-size:14px; line-height:1.6; color:#f0fdf4; white-space:pre-wrap;
+  }
+  .bot-wrap { display:flex; gap:10px; max-width:100%; align-items:flex-start; }
+  .avatar {
+    width:26px; height:26px; border-radius:6px; flex-shrink:0;
+    border:1px solid rgba(74,222,128,.28); background:rgba(74,222,128,.08);
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; margin-top:2px;
+  }
+  .bubble-bot {
+    background:rgba(255,255,255,.025); border:1px solid rgba(74,222,128,.1);
+    border-radius:3px 12px 12px 12px; padding:13px 15px;
+    font-size:14px; color:#d1fae5; flex:1; line-height:1.65;
+  }
+  .bubble-bot .bl { display:flex; gap:8px; margin-top:3px; }
+  .bubble-bot .bl .ar { color:#4ade80; flex-shrink:0; }
+  .bubble-bot .nl { display:flex; gap:8px; margin-top:3px; }
+  .bubble-bot .nl .nm { color:#4ade80; font-weight:700; flex-shrink:0; min-width:18px; }
+  .bubble-bot .sp { height:7px; }
+  .bubble-bot .hd { color:#f0fdf4; font-weight:700; margin-top:8px; margin-bottom:2px; border-bottom:1px solid rgba(74,222,128,.15); padding-bottom:3px; }
+  .bubble-bot .tag {
+    display:inline-block; background:rgba(74,222,128,.12);
+    border:1px solid rgba(74,222,128,.25); border-radius:4px;
+    padding:1px 7px; font-size:11px; color:#4ade80; margin:2px 3px 2px 0;
+  }
+  /* Typing dots */
+  .typing-dots { display:flex; gap:5px; padding:2px 0; }
+  .typing-dot {
+    display:block; width:7px; height:7px; border-radius:50%;
+    background:#4ade80; animation: hana-bounce 1.2s infinite;
+  }
+  /* Input area */
+  .input-wrap {
+    position:sticky; bottom:0;
+    background:linear-gradient(to bottom, transparent, #060d06 28%);
+    padding:14px 0 20px;
+  }
+  .quick-btns { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:9px; }
+  .quick-btn {
+    background:transparent; border:1px solid rgba(74,222,128,.16);
+    color:#6ee7b7; padding:4px 10px; border-radius:4px;
+    font-size:11px; cursor:pointer; font-family:inherit; transition:all .15s;
+  }
+  .quick-btn:hover { border-color:rgba(74,222,128,.38); color:#a7f3d0; }
+  .input-box {
+    display:flex; gap:10px;
+    border:1px solid rgba(74,222,128,.28); border-radius:10px;
+    padding:10px 13px;
+    background:rgba(6,14,6,.96); backdrop-filter:blur(10px);
+  }
+  .input-box:focus-within { border-color:rgba(74,222,128,.5); }
+  #userinput {
+    flex:1; background:transparent; border:none; outline:none;
+    color:#f0fdf4; font-size:14px; line-height:1.6;
+    font-family:inherit; resize:none; max-height:120px; overflow-y:auto;
+  }
+  #userinput::placeholder { color:#1f4a2a; }
+  #sendbtn {
+    width:33px; height:33px; border-radius:6px; flex-shrink:0; align-self:flex-end;
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px; transition:all .15s; border:1px solid;
+    background:transparent; border-color:rgba(74,222,128,.1); color:#1a3a22; cursor:not-allowed;
+  }
+  #sendbtn.on { background:rgba(74,222,128,.18); border-color:rgba(74,222,128,.45); color:#4ade80; cursor:pointer; }
+  #sendbtn.on:hover { background:rgba(74,222,128,.28); }
+  .footer-note { text-align:center; font-size:10px; color:#1a3a22; margin-top:7px; letter-spacing:.03em; }
+</style>
+</head>
+<body>
+<div class="hana-scanlines"></div>
+<div class="hana-glow-tl"></div>
+<div class="hana-glow-br"></div>
+
+<header class="hana-header">
+  <div class="hana-logo">🌿</div>
+  <div>
+    <div class="hana-title">HANA</div>
+    <div class="hana-sub">HACCP Automated Navigational Assistant · Infinity Foods Wholesale</div>
+  </div>
+  <div class="hana-status">
+    <div class="hana-dot"></div>
+    <span class="hana-status-label">ONLINE</span>
+  </div>
+</header>
+
+<div id="app">
+  <div id="messages">
+    <div id="welcome">
+      <div class="w-tag">Infinity Foods · Food Safety Policy V6 · HACCP Manual V6</div>
+      <h1 class="w-h1">Your Infinity Foods<br><em>HACCP assistant.</em></h1>
+      <p class="w-p">Ask me anything about your food safety procedures — IF forms, packing rooms, allergen controls, gluten free, batch codes, recalls, audits and more.</p>
+      <div class="sug-label">Try asking</div>
+      <div class="suggestions" id="suggestions"></div>
+    </div>
+  </div>
+
+  <div class="input-wrap">
+    <div class="quick-btns" id="quickbtns" style="display:none"></div>
+    <div class="input-box">
+      <textarea id="userinput" rows="1" placeholder="Ask about HACCP procedures, IF forms, allergens, GF, batch codes..."></textarea>
+      <button id="sendbtn">↑</button>
+    </div>
+    <div class="footer-note">Based on Infinity Foods Food Safety Policy V6 (May 2025) & HACCP Manual V6 · Always verify critical decisions with your HACCP Lead</div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// KNOWLEDGE BASE — Infinity Foods HACCP Manual V6 + Food Safety Policy V6
+// ─────────────────────────────────────────────────────────────────────────────
+const KB = [
+
+  // ── HACCP TEAM ──────────────────────────────────────────────────────────────
+  {
+    id: "team",
+    keywords: ["haccp team","team member","who is","sarah","mark","hosken","mccorry","william wood","sfbb","steve kirk","graham hunt","sam hextall","barry williams","rachel tanner","consultant","team lead","haccp lead"],
+    title: "HACCP Team 2025/2026",
+    answer: [
+      { type: "p", text: "The Infinity Foods HACCP Team consists of 5–7 members from different areas of the business. One member is the HACCP Team Leader; the external consultant is a non-exec member." },
+      { type: "head", text: "Current Team Members" },
+      { type: "bullet", text: "**Sarah McCorry** — Joint HACCP Lead (Packing & Gluten Free) · 07872 149076" },
+      { type: "bullet", text: "**Mark Hosken** — Joint HACCP Lead (Buying Team) · 07979 800781" },
+      { type: "bullet", text: "**Steve Kirk** — HR" },
+      { type: "bullet", text: "**Graham Hunt** — QC / Customer Care" },
+      { type: "bullet", text: "**William Wood (SFBB Systems)** — External Consultant (Non-Exec) · 07721 550928 · williamwood@sfbbsystemsltd.co.uk" },
+      { type: "head", text: "Co-opted Members" },
+      { type: "bullet", text: "Sam Hextall — IT" },
+      { type: "bullet", text: "Barry Williams — Maintenance" },
+      { type: "bullet", text: "Rachel Tanner — HR" },
+      { type: "head", text: "Meeting Schedule" },
+      { type: "bullet", text: "Fortnightly meetings (normally Tuesdays)" },
+      { type: "bullet", text: "Full annual review + quarterly audits with consultant" },
+    ]
+  },
+
+  // ── PACKING ROOMS ───────────────────────────────────────────────────────────
+  {
+    id: "rooms",
+    keywords: ["room 22","room 23","room 24","room 25","room 26","room 27","room 28","room 29","room 30","boom boom","multi head","mixing room","quads","hopper","packing room","which room","what room","gluten free room","gf room"],
+    title: "Packing Rooms",
+    answer: [
+      { type: "head", text: "Packing Room Layout" },
+      { type: "bullet", text: "**Room 22** — Multi Head Room (incl. ton bags)" },
+      { type: "bullet", text: "**Room 23** — Mixing Room" },
+      { type: "bullet", text: "**Room 24** — Quads & New Machine Room (incl. ton bags)" },
+      { type: "bullet", text: "**Room 25** — Brand New Machine / Hand Packing / 2's & 5's Room" },
+      { type: "bullet", text: "**Room 26** — Boom Boom Room — **GLUTEN FREE & naturally GF products ONLY**" },
+      { type: "bullet", text: "**Room 27** — Wash / Cleaning Room" },
+      { type: "bullet", text: "**Rooms 28 & 29** — Currently closed" },
+      { type: "bullet", text: "**Room 30** — Hopper Room — packs both GF and non-GF at separate times (temporal separation)" },
+      { type: "p", text: "Gluten Free production takes place exclusively in Rooms 26 and 30. Room 26 (Boom Boom) is dedicated GF only. Room 30 uses temporal separation — GF is always packed first." },
+    ]
+  },
+
+  // ── METAL DETECTION ─────────────────────────────────────────────────────────
+  {
+    id: "metal",
+    keywords: ["metal detect","metal detector","metal detection","ferrous","stainless steel","non-ferrous","test strip","if6","metal fail","detector fail","fail mid","mid-run","mid run"],
+    title: "Metal Detection (CCP)",
+    answer: [
+      { type: "p", text: "Metal detection is a **Critical Control Point (CCP)**. All machine-packed products must pass through metal detectors." },
+      { type: "head", text: "Test Schedule" },
+      { type: "bullet", text: "At the **start of each run**" },
+      { type: "bullet", text: "After every **restart or break**" },
+      { type: "bullet", text: "**Twice daily** on longer runs" },
+      { type: "head", text: "Test Strip Sizes" },
+      { type: "bullet", text: "**1.5mm** — Ferrous" },
+      { type: "bullet", text: "**2.0mm** — Stainless Steel" },
+      { type: "bullet", text: "**1.5mm** — Non-Ferrous" },
+      { type: "head", text: "Recording" },
+      { type: "bullet", text: "All metal detection results recorded on **IF6** (Packing Daily Opening Room Checks)" },
+      { type: "head", text: "If a Detector Fails Mid-Run" },
+      { type: "num", n:"1", text: "**Stop the run immediately**" },
+      { type: "num", n:"2", text: "**Quarantine all product** packed since the last successful test" },
+      { type: "num", n:"3", text: "**Re-test** the detector — if it passes, re-test quarantined product individually" },
+      { type: "num", n:"4", text: "If detector is faulty, **do not resume packing** until fixed" },
+      { type: "num", n:"5", text: "Raise an **IF11 Non-Conformance Report** for all affected product" },
+      { type: "num", n:"6", text: "Notify HACCP Lead (Sarah McCorry or Mark Hosken)" },
+      { type: "p", text: "Corrective action must be documented. No product from a failed detection period may be released without re-testing." },
+    ]
+  },
+
+  // ── ALLERGEN SWABS ──────────────────────────────────────────────────────────
+  {
+    id: "swabs",
+    keywords: ["swab","allersnap","allergen swab","protein residue","green","purple","if9","swab test","swab fail","failed swab","positive swab","room 26","room 30","gf swab"],
+    title: "Allergen Swab Testing (AllerSnap)",
+    answer: [
+      { type: "p", text: "Hygiena **AllerSnap** protein residue swabs are used to verify surface cleanliness before Gluten Free packing runs." },
+      { type: "head", text: "When to Swab" },
+      { type: "bullet", text: "Before **every GF packing run** in Rooms 26 and 30" },
+      { type: "bullet", text: "When **switching from allergen-containing to allergen-free** products" },
+      { type: "head", text: "Reading the Result" },
+      { type: "bullet", text: "🟢 **Green** = Clean — safe to proceed" },
+      { type: "bullet", text: "🟣 **Purple** = Protein residue detected — DO NOT PACK" },
+      { type: "head", text: "Corrective Action for a Failed (Purple) Swab" },
+      { type: "num", n:"1", text: "**Stop** — do not commence GF packing" },
+      { type: "num", n:"2", text: "**Re-clean** the surface or equipment thoroughly using blue-coded equipment and Bio-D sanitiser" },
+      { type: "num", n:"3", text: "Allow correct **contact time** (15 seconds bactericide, 60 seconds viricide)" },
+      { type: "num", n:"4", text: "**Re-swab** — repeat until a green result is achieved" },
+      { type: "num", n:"5", text: "Record all results (pass and fail) on **IF9** (Swab Test Results)" },
+      { type: "num", n:"6", text: "If repeated failures, escalate to HACCP Lead — investigate root cause" },
+      { type: "p", text: "Only proceed with GF packing once a clean (green) result is confirmed. Results are key evidence for AOECS audit compliance." },
+    ]
+  },
+
+  // ── GLUTEN FREE ─────────────────────────────────────────────────────────────
+  {
+    id: "gf",
+    keywords: ["gluten free","gf","gluten-free","aoecs","crossed grain","positive release","blues","blue uniform","if8","if8a","if8b","if23","lab test","romer labs","20ppm","20mg","waiting test results","coeliac","food certification uk"],
+    title: "Gluten Free Procedures",
+    answer: [
+      { type: "p", text: "Infinity Foods is **AOECS licensed** (crossed grain symbol). GF is audited annually by **Food Certification UK**." },
+      { type: "head", text: "Where GF is Packed" },
+      { type: "bullet", text: "**Room 26** (Boom Boom) — dedicated GF only" },
+      { type: "bullet", text: "**Room 30** (Hopper) — temporal separation; GF packed first" },
+      { type: "head", text: "Blues Uniform (GF Only)" },
+      { type: "bullet", text: "Blue trousers, blue shirts, blue aprons, blue caps" },
+      { type: "bullet", text: "Blue gloves, different boots, disposable shoe covers" },
+      { type: "bullet", text: "Blues MUST be worn for all GF packing — no exceptions" },
+      { type: "head", text: "Open-Up Procedure (IF8A)" },
+      { type: "num", n:"1", text: "Complete **IF8A** open-up checklist" },
+      { type: "num", n:"2", text: "Change into Blues" },
+      { type: "num", n:"3", text: "AllerSnap swab test — must be **green** before proceeding (record on IF9)" },
+      { type: "num", n:"4", text: "Check room is clean, all non-GF materials removed" },
+      { type: "num", n:"5", text: "Begin packing" },
+      { type: "head", text: "Close-Down Procedure (IF8B)" },
+      { type: "bullet", text: "Complete **IF8B** close-down checklist after every GF run" },
+      { type: "head", text: "Positive Release Policy" },
+      { type: "bullet", text: "**No GF product may be released** until lab test confirms **<20mg/kg (20ppm)**" },
+      { type: "bullet", text: "Tested at **Romer Labs**, Wells, Somerset — R5 Sandwich ELISA (Mendez method)" },
+      { type: "bullet", text: "Finished product stored as **'WAITING TEST RESULTS'** on high racks until cleared" },
+      { type: "bullet", text: "Lab tested every run — not just annually" },
+      { type: "head", text: "Key Forms" },
+      { type: "bullet", text: "IF8A — GF Open-Up Checklist" },
+      { type: "bullet", text: "IF8B — GF Close-Down Checklist" },
+      { type: "bullet", text: "IF9 — Swab Test Results" },
+      { type: "bullet", text: "IF23 — Gluten Free Risk Assessment" },
+    ]
+  },
+
+  // ── ALLERGENS ───────────────────────────────────────────────────────────────
+  {
+    id: "allergens",
+    keywords: ["allergen","allergy","14 allergen","peanut","tree nut","nut","sesame","soya","milk","sulphur dioxide","gluten","cereal","may contain","precautionary","label","if24","allergen mapping","fish","egg","celery","mustard","lupin","mollusc","crustacean"],
+    title: "Allergen Management",
+    answer: [
+      { type: "p", text: "There are **14 regulated allergens**. Infinity Foods has a specific Allergen Mapping & Risk Assessment (**IF24**), reviewed quarterly by the consultant." },
+      { type: "head", text: "Allergens Present as Ingredients (Own Brand)" },
+      { type: "bullet", text: "Peanuts" },
+      { type: "bullet", text: "Tree Nuts" },
+      { type: "bullet", text: "Cereals containing Gluten" },
+      { type: "bullet", text: "Sesame" },
+      { type: "bullet", text: "Soya" },
+      { type: "bullet", text: "Milk (1 externally packed item only)" },
+      { type: "bullet", text: "Sulphur Dioxide" },
+      { type: "head", text: "NOT Present (as of Oct 2024)" },
+      { type: "bullet", text: "No Fish, Molluscs, Crustacea or Eggs in Infinity packed foods" },
+      { type: "bullet", text: "Celery, Mustard and Lupin — may-contain only" },
+      { type: "head", text: "Precautionary Statement (ALL packed products)" },
+      { type: "p", text: "\"**Packed in an environment that handles GLUTEN, TREE NUTS, PEANUTS, SOYA and SESAME SEEDS.**\"" },
+      { type: "p", text: "This statement must appear on ALL Infinity packed products without exception." },
+      { type: "head", text: "Key Forms" },
+      { type: "bullet", text: "IF24 — Allergen Mapping & Risk Assessment (reviewed quarterly)" },
+      { type: "bullet", text: "IF23 — Gluten Free Risk Assessment" },
+    ]
+  },
+
+  // ── IF FORMS ────────────────────────────────────────────────────────────────
+  {
+    id: "forms",
+    keywords: ["if form","if1","if2","if3","if4","if5","if6","if7","if8","if9","if10","if11","if12","if13","if14","if15","if16","if17","if18","if19","if20","if21","if22","if23","if24","if25","if27","if28","form","forms","document","which form","what form"],
+    title: "IF Forms — Complete Reference",
+    answer: [
+      { type: "head", text: "All IF Forms" },
+      { type: "bullet", text: "**IF1** — Food Handler Declaration & Induction" },
+      { type: "bullet", text: "**IF2** — Return to Work Questionnaire (after illness)" },
+      { type: "bullet", text: "**IF3** — Site Layout" },
+      { type: "bullet", text: "**IF4** — Training Matrix (colour coded Red/Yellow/Green)" },
+      { type: "bullet", text: "**IF5** — On Job Training Record" },
+      { type: "bullet", text: "**IF6** — Packing Daily Opening Room Checks (metal tests, label checks, cleaning)" },
+      { type: "bullet", text: "**IF7** — Goods In / Warehouse Checklists" },
+      { type: "bullet", text: "**IF8A** — GF Open-Up Checklist" },
+      { type: "bullet", text: "**IF8B** — GF Close-Down Checklist" },
+      { type: "bullet", text: "**IF9** — Swab Test Results (AllerSnap)" },
+      { type: "bullet", text: "**IF10** — Tray Wash Temperature" },
+      { type: "bullet", text: "**IF11** — Non-Conformance Report (digital)" },
+      { type: "bullet", text: "**IF12** — Glass / Hard Plastic / Knives Register" },
+      { type: "bullet", text: "**IF13** — Traceability & Mass Balance Test Form" },
+      { type: "bullet", text: "**IF14** — Bulk Suppliers / Approved Suppliers List" },
+      { type: "bullet", text: "**IF15** — Supplier Product Specifications" },
+      { type: "bullet", text: "**IF16** — Supplier Certificates of Conformance / Analysis" },
+      { type: "bullet", text: "**IF17** — Maintenance Maintain X Platform" },
+      { type: "bullet", text: "**IF18** — Complaints & Incident Report" },
+      { type: "bullet", text: "**IF19** — Supplier Self-Assessment Questionnaire (SAQ)" },
+      { type: "bullet", text: "**IF19A** — Third Party Transport SLA" },
+      { type: "bullet", text: "**IF20** — Food Test Training Questions (quarterly)" },
+      { type: "bullet", text: "**IF21** — Packing Area Visitor Log" },
+      { type: "bullet", text: "**IF22** — Infinity Foods Certificates" },
+      { type: "bullet", text: "**IF23** — Gluten Free Risk Assessment" },
+      { type: "bullet", text: "**IF24** — Allergen Mapping & Risk Assessment" },
+      { type: "bullet", text: "**IF25** — Food Safety / HACCP Review Audits" },
+      { type: "bullet", text: "**IF27** — Refunds & Compensation Policy" },
+      { type: "bullet", text: "**IF28** — Animal Feed HACCP" },
+    ]
+  },
+
+  // ── NON CONFORMANCE ─────────────────────────────────────────────────────────
+  {
+    id: "ncr",
+    keywords: ["non-conformance","non conformance","ncr","if11","orange label","pink label","awaiting qc","action after qc","unfit","disposal","reject","nonconformance"],
+    title: "Non-Conformance Reporting (IF11)",
+    answer: [
+      { type: "p", text: "All non-conformances must be raised on an **IF11 Non-Conformance Report** (digital form). The QC team checks for OPEN IF11 forms **daily**." },
+      { type: "head", text: "Label System" },
+      { type: "bullet", text: "🟠 **Orange label** — Awaiting QC (product on hold)" },
+      { type: "bullet", text: "🩷 **Pink label** — Action After QC (decision made, awaiting action)" },
+      { type: "head", text: "4 Disposal Options for Unfit Product" },
+      { type: "num", n:"1", text: "Human Consumption — **Charity**" },
+      { type: "num", n:"2", text: "Human Consumption — **Members Free Shelf**" },
+      { type: "num", n:"3", text: "**Animal Feed** (chickens — charity only)" },
+      { type: "num", n:"4", text: "**Bio Fuel / Incinerator**" },
+      { type: "head", text: "Raises an IF11 For" },
+      { type: "bullet", text: "Failed metal detection test" },
+      { type: "bullet", text: "Pest infestation / damage" },
+      { type: "bullet", text: "Shelf life / BBE issues on delivery" },
+      { type: "bullet", text: "Labelling errors" },
+      { type: "bullet", text: "Foreign body / contamination" },
+      { type: "bullet", text: "Supplier quality issues" },
+      { type: "bullet", text: "Any product that cannot be released as-is" },
+    ]
+  },
+
+  // ── BATCH CODES ─────────────────────────────────────────────────────────────
+  {
+    id: "batch",
+    keywords: ["batch code","batch","traceability","ogm","og/nat","purchase order","po number","17099","trace","mass balance","if13","batch number"],
+    title: "Batch Codes & Traceability",
+    answer: [
+      { type: "p", text: "Infinity Foods uses the following batch code formats in compliance with Regulation (EC) 178/2002." },
+      { type: "head", text: "Batch Code Formats" },
+      { type: "bullet", text: "**Bulk / Branded goods** — Goods-in batch code = Purchase Order Number (e.g. 17099.1a)" },
+      { type: "bullet", text: "**Mixed products** (muesli etc.) — OGM prefix + DDMMYY + letter (e.g. OGM231015A)" },
+      { type: "bullet", text: "**Packed products** — OG / NAT / OGM prefix + DDMMYY + letter (e.g. OG241015A)" },
+      { type: "head", text: "Traceability Testing" },
+      { type: "bullet", text: "Traceability tests conducted every **6 months**" },
+      { type: "bullet", text: "Includes **mass balance checks**" },
+      { type: "bullet", text: "Recorded on **IF13** (Traceability & Mass Balance Test Form)" },
+      { type: "head", text: "Goods-In (Filemaker HACCP)" },
+      { type: "bullet", text: "Goods-in checks done via tablet on the Filemaker HACCP system" },
+      { type: "bullet", text: "Purchase Order Number auto-displays product details on arrival" },
+    ]
+  },
+
+  // ── SHELF LIFE ──────────────────────────────────────────────────────────────
+  {
+    id: "shelf",
+    keywords: ["shelf life","best before","bbe","use by","expiry","months","shelf","18 month","12 month","9 month","6 month","date","bbde","minimum life","grains","nuts","fruit","muesli","branded","bulk"],
+    title: "Shelf Life Policy",
+    answer: [
+      { type: "p", text: "Infinity Foods uses **Best Before** dates only — no Use-By dates." },
+      { type: "head", text: "Minimum Shelf Life on Delivery" },
+      { type: "bullet", text: "**Bulk commodities** — minimum 18 months (can vary by product)" },
+      { type: "bullet", text: "**Branded goods** — minimum 6 months" },
+      { type: "head", text: "Infinity Packed Products (from bulk BBE)" },
+      { type: "bullet", text: "**Grains / Beans** — 18 months" },
+      { type: "bullet", text: "**Nuts / Seeds / Flakes / Flour** — 12 months" },
+      { type: "bullet", text: "**Dried Fruit** — 9 months" },
+      { type: "bullet", text: "**Mixed products (e.g. muesli)** — 12 months from date of mixing" },
+      { type: "p", text: "If shelf life does not meet these minimums on delivery, raise an **IF11 Non-Conformance Report**." },
+    ]
+  },
+
+  // ── TEMPERATURE ─────────────────────────────────────────────────────────────
+  {
+    id: "temp",
+    keywords: ["temperature","temp","15 degree","11 degree","t rack","t-rack","tray wash","tray washer","if10","laundry","ambient","chilled","frozen","warehouse temp","hall temp"],
+    title: "Temperature Controls",
+    answer: [
+      { type: "head", text: "Storage Temperatures" },
+      { type: "bullet", text: "**Main warehouse** — target 15°C or less (ambient)" },
+      { type: "bullet", text: "**Temperature Controlled Hall (T Racks)** — 11°C–15°C" },
+      { type: "bullet", text: "Alert if T Rack goes **above 15°C or below 11°C**" },
+      { type: "bullet", text: "**No chilled or frozen products** at Infinity — all ambient" },
+      { type: "head", text: "Tray Washer (IF10)" },
+      { type: "bullet", text: "**Wash cycle** — 60°C minimum" },
+      { type: "bullet", text: "**Rinse cycle** — 85°C (to achieve disinfection at 82°C)" },
+      { type: "bullet", text: "Record temperatures on **IF10**" },
+      { type: "head", text: "Laundry" },
+      { type: "bullet", text: "**90°C wash cycle** for all packing uniforms" },
+      { type: "bullet", text: "Bio liquid detergent, dried on indoor airer" },
+    ]
+  },
+
+  // ── PERSONAL HYGIENE ────────────────────────────────────────────────────────
+  {
+    id: "hygiene",
+    keywords: ["hygiene","hand wash","hand washing","uniform","hairnet","apron","boots","gloves","jewellery","jewelry","wedding ring","plaster","illness","sick","dv","d&v","return to work","if2","48 hour","perfume","aftershave","phone"],
+    title: "Personal Hygiene & Dress Code",
+    answer: [
+      { type: "head", text: "Packing Area Uniform" },
+      { type: "bullet", text: "Hairnet or hat" },
+      { type: "bullet", text: "White top / white apron" },
+      { type: "bullet", text: "Non-slip steel capped boots" },
+      { type: "bullet", text: "Blue plastic disposable gloves" },
+      { type: "head", text: "Hand Washing — Required After/Before" },
+      { type: "bullet", text: "On entry to packing area" },
+      { type: "bullet", text: "After breaks" },
+      { type: "bullet", text: "After phone use" },
+      { type: "bullet", text: "After nose / cough / sneeze" },
+      { type: "bullet", text: "After toilet" },
+      { type: "bullet", text: "After cleaning" },
+      { type: "bullet", text: "After machinery repairs" },
+      { type: "bullet", text: "After handling contaminated packaging" },
+      { type: "head", text: "Cuts & Plasters" },
+      { type: "bullet", text: "**Metal detectable blue plasters** must be used for any cuts in the packing area" },
+      { type: "head", text: "Illness / Sickness" },
+      { type: "bullet", text: "**48 hours symptom-free** after D&V before returning to work" },
+      { type: "bullet", text: "Complete **IF2** (Return to Work Questionnaire) on return" },
+      { type: "head", text: "Jewellery & Fragrance" },
+      { type: "bullet", text: "No jewellery except **plain wedding ring**" },
+      { type: "bullet", text: "No perfume or aftershave" },
+    ]
+  },
+
+  // ── CLEANING ────────────────────────────────────────────────────────────────
+  {
+    id: "cleaning",
+    keywords: ["clean","cleaning","sanitise","sanitise","disinfect","bio-d","bio d","colour code","color code","red","yellow","green","blue","coshh","contact time","two stage","two-stage","viricide","bactericide","soil association","qac"],
+    title: "Cleaning & Disinfection",
+    answer: [
+      { type: "p", text: "Infinity Foods operates a **'clean as you go'** policy. Chemical used: **Bio-D All Purpose Sanitiser** (vegan, no biocides, QAC-free, Soil Association approved)." },
+      { type: "head", text: "Two-Stage Cleaning Process" },
+      { type: "bullet", text: "**Dirty surfaces** — sanitise THEN disinfect" },
+      { type: "bullet", text: "**Clean surfaces** — sanitise TWICE" },
+      { type: "head", text: "Contact Times" },
+      { type: "bullet", text: "**15 seconds** — as bactericide" },
+      { type: "bullet", text: "**60 seconds** — as viricide" },
+      { type: "head", text: "Colour Coding" },
+      { type: "bullet", text: "🔴 **Red** — packing floors" },
+      { type: "bullet", text: "🟡 **Yellow** — packing food contact surfaces" },
+      { type: "bullet", text: "🟢 **Green** — packing non-contact surfaces" },
+      { type: "bullet", text: "🔵 **Blue** — Gluten Free areas exclusively" },
+      { type: "p", text: "All chemicals comply with the Soil Association approved list. COSHH assessments are held on site." },
+    ]
+  },
+
+  // ── SUPPLIER MANAGEMENT ─────────────────────────────────────────────────────
+  {
+    id: "supplier",
+    keywords: ["supplier","approved supplier","if14","if15","if16","if19","saq","self assessment","certificate","conformance","analysis","goods in","goods-in","purchase order","soil association","approved list","spec","specification"],
+    title: "Supplier Management",
+    answer: [
+      { type: "head", text: "Approved Suppliers" },
+      { type: "bullet", text: "All suppliers must have **Soil Association certification** OR complete a Supplier Self-Assessment Questionnaire (**IF19**)" },
+      { type: "bullet", text: "Approved Suppliers List: **IF14**" },
+      { type: "head", text: "Goods-In Process" },
+      { type: "bullet", text: "Checks done via **tablet (Filemaker HACCP system)**" },
+      { type: "bullet", text: "Purchase Order Number auto-displays product details" },
+      { type: "bullet", text: "Minimum shelf life: **18 months** for bulk commodities" },
+      { type: "bullet", text: "🟠 **Orange label** applied if product Awaiting QC" },
+      { type: "bullet", text: "Pest-infested goods go to **Quarantine Container** outside Goods-In" },
+      { type: "head", text: "Key Documents" },
+      { type: "bullet", text: "**IF14** — Approved Suppliers List" },
+      { type: "bullet", text: "**IF15** — Supplier Product Specifications" },
+      { type: "bullet", text: "**IF16** — Certificates of Conformance / Analysis (stored on HACCP Google Drive)" },
+      { type: "bullet", text: "**IF19** — Supplier Self-Assessment Questionnaire" },
+      { type: "bullet", text: "**IF11** — Non-Conformance Report (for any supplier issues)" },
+    ]
+  },
+
+  // ── AUDIT ───────────────────────────────────────────────────────────────────
+  {
+    id: "audit",
+    keywords: ["audit","sfbb","quarterly audit","if25","annual audit","food certification uk","critical","major","minor","action plan","william wood","scored report","audit prep","prepare","preparation"],
+    title: "Audits",
+    answer: [
+      { type: "head", text: "SFBB Systems Quarterly Audit (IF25)" },
+      { type: "bullet", text: "Conducted by **William Wood (SFBB Systems)** every 3 months" },
+      { type: "bullet", text: "Fully **scored report** with action plan" },
+      { type: "bullet", text: "Action plan items must be **closed within 3 months**" },
+      { type: "bullet", text: "Hard copy **IF25** produced at each audit" },
+      { type: "bullet", text: "Quarterly food test training questions used at each audit (**IF20**)" },
+      { type: "head", text: "Gluten Free Annual Audit" },
+      { type: "bullet", text: "Conducted by **Food Certification UK** (AOECS approved auditor)" },
+      { type: "bullet", text: "Three levels: **Critical / Major / Minor**" },
+      { type: "bullet", text: "**Zero Critical findings** required to maintain AOECS certification" },
+      { type: "head", text: "Internal Audits" },
+      { type: "bullet", text: "HACCP team daily compliance checks" },
+      { type: "bullet", text: "IF11 NCR forms are key audit evidence" },
+      { type: "head", text: "Key Forms for Audit Prep" },
+      { type: "bullet", text: "IF25 — Audit report form" },
+      { type: "bullet", text: "IF6 — Daily room opening checks" },
+      { type: "bullet", text: "IF9 — Swab test results" },
+      { type: "bullet", text: "IF4 — Training matrix (all up to date?)" },
+      { type: "bullet", text: "IF11 — NCR forms (all closed?)" },
+      { type: "bullet", text: "IF13 — Traceability test" },
+      { type: "bullet", text: "IF23 — GF Risk Assessment" },
+      { type: "bullet", text: "IF24 — Allergen Mapping (reviewed quarterly?)" },
+    ]
+  },
+
+  // ── RECALL ──────────────────────────────────────────────────────────────────
+  {
+    id: "recall",
+    keywords: ["recall","withdrawal","product recall","withdraw","mailchimp","root cause","rca","fsa","local authority","adur","worthing","coeliac uk","fleur willard","eho","0330","3 day","why analysis"],
+    title: "Product Recall & Withdrawal",
+    answer: [
+      { type: "head", text: "Key Definitions" },
+      { type: "bullet", text: "**Withdrawal** — stop using / selling the product internally" },
+      { type: "bullet", text: "**Recall** — contact customers to return or destroy product" },
+      { type: "head", text: "Recall Process" },
+      { type: "num", n:"1", text: "Identify affected batch(es) using traceability records (IF13)" },
+      { type: "num", n:"2", text: "Issue recall notice via **Mailchimp** to all relevant customers" },
+      { type: "num", n:"3", text: "Raise **IF11 Non-Conformance Report**" },
+      { type: "num", n:"4", text: "Conduct **Root Cause Analysis (RCA)** using the FSA 'Why' approach" },
+      { type: "num", n:"5", text: "Submit RCA to **FSA, Local Authority, and (for GF products) Coeliac UK, AOECS, UK Food Certification** — within **3 days**" },
+      { type: "head", text: "Key Contacts for Recall" },
+      { type: "bullet", text: "**FSA Helpline** — 0330 332 7149 · helpline@food.gov.uk" },
+      { type: "bullet", text: "**Adur & Worthing EHO** (Fleur Willard) — 01273 263437 · envsupport@adur-worthing.gov.uk" },
+      { type: "bullet", text: "**Coeliac UK** — 01494 437278 (GF recalls only)" },
+      { type: "bullet", text: "**UK Food Certification** (GF Auditors) — 01606 532526" },
+      { type: "bullet", text: "**Sarah McCorry** — 07872 149076" },
+      { type: "bullet", text: "**Mark Hosken** — 07979 800781" },
+    ]
+  },
+
+  // ── TRAINING ────────────────────────────────────────────────────────────────
+  {
+    id: "training",
+    keywords: ["training","level 2","level 3","haccp training","food safety training","highfield","high speed training","refresher","if4","if5","training matrix","if20","induction","label training","gf training","allergen training","fsa online"],
+    title: "Training Requirements",
+    answer: [
+      { type: "head", text: "Training by Role" },
+      { type: "bullet", text: "**HACCP Lead** — Level 3 Award in HACCP in Food Manufacturing (High Speed Training, online)" },
+      { type: "bullet", text: "**Responsible Persons** — Level 2 HACCP (Highfield Qualifications)" },
+      { type: "bullet", text: "**All Packing Staff** — Level 2 Food Safety in Manufacturing (within 1 week of induction)" },
+      { type: "bullet", text: "**GF Packing & Collators** — Food Allergen & Intolerance Awareness (FSA online or Highfields, within 1 week of starting GF work)" },
+      { type: "bullet", text: "**GF Packing** — In-house Finished Product Label Training (delivered by HACCP Lead)" },
+      { type: "head", text: "Refresher Training" },
+      { type: "bullet", text: "Every **3 years** for all training" },
+      { type: "head", text: "Forms" },
+      { type: "bullet", text: "**IF4** — Training Matrix (colour coded Red/Yellow/Green)" },
+      { type: "bullet", text: "**IF5** — On Job Training Record" },
+      { type: "bullet", text: "**IF20** — Quarterly food test training questions (used at every SFBB audit)" },
+      { type: "bullet", text: "**IF1** — Food Handler Declaration & Induction (completed on day 1)" },
+    ]
+  },
+
+  // ── PEST CONTROL ────────────────────────────────────────────────────────────
+  {
+    id: "pest",
+    keywords: ["pest","pest control","mh environmental","moth","fly killer","pheromone","bait box","field biologist","nature spy","camera","pest visit","rodent","insect","quarantine container"],
+    title: "Pest Control",
+    answer: [
+      { type: "head", text: "Pest Control Contractor" },
+      { type: "bullet", text: "**M.H. Environmental Services** (BPCA member)" },
+      { type: "bullet", text: "**Monthly visits** by technician" },
+      { type: "bullet", text: "**Field Biologist** visit every 6 months" },
+      { type: "head", text: "Pest Control Measures on Site" },
+      { type: "bullet", text: "**Nature Spy Cameras** linked to digital app for remote surveillance" },
+      { type: "bullet", text: "Electronic fly killers" },
+      { type: "bullet", text: "Encapsulation units" },
+      { type: "bullet", text: "Pheromone moth pots" },
+      { type: "bullet", text: "All external bait boxes locked and fixed" },
+      { type: "head", text: "Pest-Infested Deliveries" },
+      { type: "bullet", text: "Move to **Quarantine Container** outside Goods-In immediately" },
+      { type: "bullet", text: "Raise an **IF11 Non-Conformance Report**" },
+      { type: "bullet", text: "Contact HACCP Lead and M.H. Environmental if infestation is significant" },
+    ]
+  },
+
+  // ── SCALE CALIBRATION ───────────────────────────────────────────────────────
+  {
+    id: "scales",
+    keywords: ["scale","scales","calibrat","weight","calibration","2%","deviation","tolerance","zeroing","calibration weight","third party"],
+    title: "Scale Calibration",
+    answer: [
+      { type: "p", text: "Scale calibration is a **key control** at Infinity Foods." },
+      { type: "head", text: "Daily Checks" },
+      { type: "bullet", text: "**Daily zeroing** of scales at start of run" },
+      { type: "bullet", text: "Check with **two calibration weights** each day" },
+      { type: "head", text: "Critical Limit" },
+      { type: "bullet", text: "**Maximum 2% deviation** — if exceeded, scale must not be used" },
+      { type: "head", text: "Annual Calibration" },
+      { type: "bullet", text: "**Third party calibration** annually by accredited company" },
+      { type: "p", text: "Record daily calibration checks on **IF6** (Packing Daily Opening Room Checks). If scale fails, raise **IF11**." },
+    ]
+  },
+
+  // ── LEGISLATION ─────────────────────────────────────────────────────────────
+  {
+    id: "law",
+    keywords: ["legislation","law","regulation","852","178","2073","food safety act","1990","food information","2014","labelling","ppds","e.coli","o157","contaminants","ec","eu","retained law","legal","comply","compliance"],
+    title: "Key Legislation",
+    answer: [
+      { type: "p", text: "Following the UK's exit from the EU on 1 January 2021, EU laws have been 'retained' as domestic law and continue to apply." },
+      { type: "head", text: "Main Legislation Applicable to Infinity Foods" },
+      { type: "bullet", text: "Food Safety Act 1990" },
+      { type: "bullet", text: "Regulation (EC) No 852/2004 — Hygiene of Foodstuffs" },
+      { type: "bullet", text: "Regulation (EC) No 178/2002 — General Principles of Food Law (Traceability)" },
+      { type: "bullet", text: "Regulation (EC) No 2073/2005 — Microbiological Criteria" },
+      { type: "bullet", text: "The Food Safety and Hygiene (England) Regulations 2013" },
+      { type: "bullet", text: "Food Information Regulations 2014 (Rev 2020)" },
+      { type: "bullet", text: "Food Information (Amendment) (England) Regulations 2019 — PPDS (Natasha's Law, Oct 2021)" },
+      { type: "bullet", text: "FSA E.coli O157 Cross-Contamination Guidance 2019" },
+      { type: "bullet", text: "Contaminants in Food (England) Regulations 2013" },
+      { type: "bullet", text: "Regulation (EC) 1935/2004 — Food Contact Materials" },
+      { type: "bullet", text: "Regulation (EC) 178/2002 & 183/2005 — Animal Feed" },
+      { type: "bullet", text: "Simpler Recycling: Workplace Recycling in England (March 2025)" },
+      { type: "head", text: "Not Applicable at Infinity Foods" },
+      { type: "bullet", text: "Regulation (EC) 853/2004 — Food of Animal Origin (not handled)" },
+      { type: "bullet", text: "Regulation (EU) 2017/2158 — Acrylamide (not applicable)" },
+    ]
+  },
+
+  // ── CONTACTS ────────────────────────────────────────────────────────────────
+  {
+    id: "contacts",
+    keywords: ["contact","phone","number","email","call","reach","fsa","eho","environmental health","adur","worthing","coeliac","food certification","sfbb","william","sarah","mark","07","01","emergency"],
+    title: "Key Contacts",
+    answer: [
+      { type: "head", text: "Infinity Foods HACCP Team" },
+      { type: "bullet", text: "**Sarah McCorry** (HACCP Lead) — 07872 149076" },
+      { type: "bullet", text: "**Mark Hosken** (HACCP Lead) — 07979 800781" },
+      { type: "bullet", text: "**William Wood / SFBB Systems** — 07721 550928 · williamwood@sfbbsystemsltd.co.uk" },
+      { type: "head", text: "Authorities" },
+      { type: "bullet", text: "**FSA Helpline** — 0330 332 7149 · helpline@food.gov.uk" },
+      { type: "bullet", text: "**Adur & Worthing EHO** (Fleur Willard) — 01273 263437 · envsupport@adur-worthing.gov.uk" },
+      { type: "head", text: "Certification Bodies" },
+      { type: "bullet", text: "**Coeliac UK** — 01494 437278" },
+      { type: "bullet", text: "**UK Food Certification** (GF Auditors / AOECS) — 01606 532526" },
+    ]
+  },
+
+  // ── HACCP STAGES / MANUAL ───────────────────────────────────────────────────
+  {
+    id: "stages",
+    keywords: ["haccp stage","14 stage","stage 1","stage 2","stage 3","stage 4","stage 5","stage 6","stage 7","stage 8","stage 9","stage 10","stage 11","stage 12","stage 13","stage 14","ccp decision","decision tree","hazard analysis","flow diagram","corrective action","verification","validation","record keeping","documentation","prerequisite","pre-requisite","pre requisite"],
+    title: "HACCP Stages (Manual V6)",
+    answer: [
+      { type: "p", text: "Infinity Foods' HACCP studies cover the **7 HACCP principles across 14 stages**:" },
+      { type: "num", n:"1",  text: "Define terms of reference / scope of the study" },
+      { type: "num", n:"2",  text: "Select the HACCP team" },
+      { type: "num", n:"3",  text: "Describe the product / ingredient / process" },
+      { type: "num", n:"4",  text: "Identify intended use" },
+      { type: "num", n:"5",  text: "Construct a flow diagram" },
+      { type: "num", n:"6",  text: "On-site confirmation of flow diagram" },
+      { type: "num", n:"7",  text: "List all potential hazards; conduct hazard analysis; consider control measures" },
+      { type: "num", n:"8",  text: "Determine CCPs (using Canadian Decision Tree & Risk Assessment Score)" },
+      { type: "num", n:"9",  text: "Establish critical limits for each CCP" },
+      { type: "num", n:"10", text: "Establish a monitoring system for each CCP" },
+      { type: "num", n:"11", text: "Establish a corrective action plan" },
+      { type: "num", n:"12", text: "Verification including validation" },
+      { type: "num", n:"13", text: "Review the HACCP system" },
+      { type: "num", n:"14", text: "Establish documentation and record keeping" },
+      { type: "head", text: "Hazard Categories" },
+      { type: "bullet", text: "**Biological** — Listeria, Salmonella, E. coli, Bacillus, Moulds & Yeasts" },
+      { type: "bullet", text: "**Chemical** — Cleaning chemicals, allergens, engineering oils/lubricants" },
+      { type: "bullet", text: "**Physical** — Pests, people, packaging, premises, plant, product" },
+      { type: "bullet", text: "**Allergen** — 14 regulated allergens (specific Allergen Mapping IF24)" },
+    ]
+  },
+
+  // ── PRODUCTS / SCOPE ────────────────────────────────────────────────────────
+  {
+    id: "products",
+    keywords: ["product","own brand","branded","bulk","commodity","muesli","grain","flour","nut","seed","pulse","dried fruit","oat","flake","sugar","salt","rice","bean","soya","infinity own brand","three product","product type","what do you pack","what does infinity"],
+    title: "Products & Scope",
+    answer: [
+      { type: "p", text: "Infinity Foods is a **workers co-operative** established 1971, wholesaling organic, natural and wholefoods from 46 Dolphin Road, Shoreham by Sea, BN43 6PB." },
+      { type: "head", text: "Three Product Types" },
+      { type: "bullet", text: "**Infinity Own Brand** (mixed/packed on site) — muesli, grains, flakes, pulses, flours, dried fruit, nuts, sugar" },
+      { type: "bullet", text: "**Branded Foods** — no processing required (bread, oils, pasta, snacks, drinks, non-food etc.)" },
+      { type: "bullet", text: "**Bulk Commodities** — nuts, seeds, beans, rice, dried fruit, cereals, flour (no processing/packing)" },
+      { type: "head", text: "Customers" },
+      { type: "bullet", text: "Infinity retail shop Brighton" },
+      { type: "bullet", text: "Independent health food stores (UK + export)" },
+      { type: "bullet", text: "Food manufacturers" },
+      { type: "bullet", text: "Online distance selling" },
+      { type: "head", text: "Certifications" },
+      { type: "bullet", text: "**Soil Association** registered (organic)" },
+      { type: "bullet", text: "**AOECS** licensed (gluten free — crossed grain symbol)" },
+      { type: "bullet", text: "Fairtrade, Vegan, Special Dietary ranges" },
+    ]
+  },
+
+  // ── RISK ASSESSMENT ─────────────────────────────────────────────────────────
+  {
+    id: "risk",
+    keywords: ["risk assessment","risk score","severity","likelihood","low risk","moderate risk","high risk","score","categorisation","decision tree","canadian decision tree","risk matrix"],
+    title: "Risk Assessment Score Categorisation",
+    answer: [
+      { type: "p", text: "Infinity Foods uses a **Risk Assessment Score Categorisation Tool** (severity × likelihood) and the **Canadian Decision Tree** to determine CCPs." },
+      { type: "head", text: "Severity Scale (1–5)" },
+      { type: "bullet", text: "1 — Mild discomfort or annoyance" },
+      { type: "bullet", text: "2 — Moderate short-term discomfort/injury" },
+      { type: "bullet", text: "3 — Severe illness or injury (not life-threatening)" },
+      { type: "bullet", text: "4 — Severe disabling injury or illness" },
+      { type: "bullet", text: "5 — Death could occur" },
+      { type: "head", text: "Likelihood Scale (1–5)" },
+      { type: "bullet", text: "1 — Very unlikely (never happened)" },
+      { type: "bullet", text: "2 — Unlikely (happened before but not recently)" },
+      { type: "bullet", text: "3 — Moderate (happened in last 12 months)" },
+      { type: "bullet", text: "4 — Likely (occurs more than once a year)" },
+      { type: "bullet", text: "5 — Very likely (once or more a month)" },
+      { type: "head", text: "Score Bands" },
+      { type: "bullet", text: "**1–6** — LOW RISK" },
+      { type: "bullet", text: "**8–12** — MODERATE RISK" },
+      { type: "bullet", text: "**15–25** — HIGH RISK" },
+    ]
+  },
+
+  // ── REVIEW / WHEN TO REVIEW ─────────────────────────────────────────────────
+  {
+    id: "review",
+    keywords: ["review","annual review","review haccp","when to review","trigger","change","legislation change","equipment change","recall trigger","review schedule","haccp review"],
+    title: "HACCP Review Schedule",
+    answer: [
+      { type: "p", text: "Infinity Foods' HACCP studies are **reviewed annually** by the HACCP team, unless triggered earlier." },
+      { type: "head", text: "Triggers for Immediate Review" },
+      { type: "bullet", text: "Change to raw materials, ingredients or packaging" },
+      { type: "bullet", text: "Change in process flow, system or equipment" },
+      { type: "bullet", text: "Change to factory or environment" },
+      { type: "bullet", text: "Changes to production schedule / hygiene procedure timeslots" },
+      { type: "bullet", text: "Review triggered by non-conformance issues, product recall or customer complaints" },
+      { type: "bullet", text: "Emergency pathogen outbreak or industry-wide problems" },
+      { type: "bullet", text: "Changes to legislation" },
+      { type: "head", text: "Documentation Retention" },
+      { type: "bullet", text: "Completed monitoring records retained for a **minimum of 12 months**" },
+      { type: "bullet", text: "Stored on the **Infinity Google Drive** (accessed via PC or tablet on the Packing Wheel Document Control Centre)" },
+    ]
+  },
+
+  // ── DOCUMENT CONTROL ────────────────────────────────────────────────────────
+  {
+    id: "docs",
+    keywords: ["document","document control","google drive","haccp folder","packing wheel","record keeping","where are documents","where to find","stored","filing","haccp file"],
+    title: "Document Control & Record Keeping",
+    answer: [
+      { type: "p", text: "All HACCP documentation is controlled by the HACCP Team." },
+      { type: "head", text: "Where to Find Documents" },
+      { type: "bullet", text: "Main HACCP file in the **office on site** (46 Dolphin Road)" },
+      { type: "bullet", text: "**Infinity HACCP Google Drive** — digital forms and certificates" },
+      { type: "bullet", text: "**Packing Wheel Document Control Centre** — tablets for daily monitoring" },
+      { type: "head", text: "Retention" },
+      { type: "bullet", text: "Monitoring records kept for a **minimum of 12 months**" },
+      { type: "bullet", text: "Checked every **3 months** by External Consultant (William Wood)" },
+      { type: "head", text: "Signing Off" },
+      { type: "bullet", text: "All monitoring records signed / initialled (digitally or on paper) by the person doing the monitoring" },
+      { type: "bullet", text: "Reviewed on completion by responsible members" },
+    ]
+  },
+
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUGGESTIONS & QUICK TOPICS
+// ─────────────────────────────────────────────────────────────────────────────
+const SUGGESTIONS = [
+  "What do I do if a metal detector fails mid-run?",
+  "Walk me through the GF packing open-up procedure",
+  "What's the corrective action for a failed AllerSnap swab?",
+  "Which IF forms do I need for a quarterly audit?",
+  "What are the batch code formats for packed products?",
+  "How do I do a product recall?",
+];
+
+const QUICK_TOPICS = [
+  "IF forms list", "GF positive release", "Metal detector failure",
+  "Allergen labelling", "IF11 procedure", "Recall contacts",
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEARCH ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+function search(query) {
+  const q = query.toLowerCase().replace(/['']/g, "");
+  const words = q.split(/\s+/).filter(w => w.length > 2);
+
+  let best = null, bestScore = -1;
+
+  for (const entry of KB) {
+    let score = 0;
+    // Keyword matching
+    for (const kw of entry.keywords) {
+      if (q.includes(kw)) {
+        score += kw.split(" ").length * 3; // longer phrases score higher
+      }
+    }
+    // Word-level matching against keywords
+    for (const word of words) {
+      for (const kw of entry.keywords) {
+        if (kw.includes(word)) score += 1;
+      }
+    }
+    if (score > bestScore) { bestScore = score; best = entry; }
+  }
+
+  if (bestScore < 1) return null;
+  return best;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+function bold(text) {
+  return text.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+}
+
+function buildBubble(entry) {
+  const wrap = document.createElement("div");
+  wrap.className = "bubble-bot";
+
+  // Title tag
+  const tag = document.createElement("span");
+  tag.className = "tag";
+  tag.textContent = entry.title;
+  wrap.appendChild(tag);
+
+  const sp0 = document.createElement("div"); sp0.className = "sp"; wrap.appendChild(sp0);
+
+  for (const item of entry.answer) {
+    if (item.type === "p") {
+      const d = document.createElement("div");
+      d.style.cssText = "line-height:22px; margin-top:4px;";
+      d.innerHTML = bold(item.text);
+      wrap.appendChild(d);
+    } else if (item.type === "head") {
+      const d = document.createElement("div");
+      d.className = "hd";
+      d.innerHTML = bold(item.text);
+      wrap.appendChild(d);
+    } else if (item.type === "bullet") {
+      const row = document.createElement("div");
+      row.className = "bl";
+      const ar = document.createElement("span");
+      ar.className = "ar"; ar.textContent = "▸";
+      const txt = document.createElement("span");
+      txt.innerHTML = bold(item.text);
+      row.appendChild(ar); row.appendChild(txt);
+      wrap.appendChild(row);
+    } else if (item.type === "num") {
+      const row = document.createElement("div");
+      row.className = "nl";
+      const nm = document.createElement("span");
+      nm.className = "nm"; nm.textContent = item.n + ".";
+      const txt = document.createElement("span");
+      txt.innerHTML = bold(item.text);
+      row.appendChild(nm); row.appendChild(txt);
+      wrap.appendChild(row);
+    }
+  }
+  return wrap;
+}
+
+function buildNotFound(q) {
+  const wrap = document.createElement("div");
+  wrap.className = "bubble-bot";
+  const tag = document.createElement("span");
+  tag.className = "tag"; tag.textContent = "Not found";
+  wrap.appendChild(tag);
+  const sp = document.createElement("div"); sp.className = "sp"; wrap.appendChild(sp);
+  const d = document.createElement("div");
+  d.style.cssText = "line-height:22px;";
+  d.innerHTML = `I couldn't find a specific match for <strong>"${q}"</strong> in the Infinity Foods HACCP documentation.<br><br>Try rephrasing, or ask about: metal detection, GF procedures, allergens, IF forms, batch codes, recall, allergen swabs, cleaning, suppliers, training, pest control, temperature, shelf life, audits, or contacts.`;
+  wrap.appendChild(d);
+  return wrap;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UI LOGIC
+// ─────────────────────────────────────────────────────────────────────────────
+const messagesEl = document.getElementById("messages");
+const welcome    = document.getElementById("welcome");
+const userinput  = document.getElementById("userinput");
+const sendbtn    = document.getElementById("sendbtn");
+const sugEl      = document.getElementById("suggestions");
+const quickEl    = document.getElementById("quickbtns");
+
+let started = false;
+
+// Build suggestion buttons
+SUGGESTIONS.forEach(s => {
+  const btn = document.createElement("button");
+  btn.className = "sug-btn"; btn.textContent = s;
+  btn.onclick = () => sendMsg(s);
+  sugEl.appendChild(btn);
+});
+
+// Build quick-topic buttons
+QUICK_TOPICS.forEach(t => {
+  const btn = document.createElement("button");
+  btn.className = "quick-btn"; btn.textContent = t;
+  btn.onclick = () => sendMsg(t);
+  quickEl.appendChild(btn);
+});
+
+// Input events
+userinput.addEventListener("input", () => {
+  userinput.style.height = "auto";
+  userinput.style.height = Math.min(userinput.scrollHeight, 120) + "px";
+  sendbtn.className = userinput.value.trim() ? "on" : "";
+});
+
+userinput.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+});
+
+sendbtn.addEventListener("click", () => sendMsg());
+
+function appendUserMsg(text) {
+  const wrap = document.createElement("div");
+  wrap.className = "hana-msg user";
+  const b = document.createElement("div");
+  b.className = "bubble-user"; b.textContent = text;
+  wrap.appendChild(b);
+  messagesEl.appendChild(wrap);
+  wrap.scrollIntoView({ behavior:"smooth", block:"end" });
+}
+
+function appendBotMsg(bubbleEl) {
+  const wrap = document.createElement("div");
+  wrap.className = "hana-msg bot";
+  const bw = document.createElement("div");
+  bw.className = "bot-wrap";
+  const av = document.createElement("div");
+  av.className = "avatar"; av.textContent = "🌿";
+  bw.appendChild(av);
+  bw.appendChild(bubbleEl);
+  wrap.appendChild(bw);
+  messagesEl.appendChild(wrap);
+  wrap.scrollIntoView({ behavior:"smooth", block:"end" });
+}
+
+function appendTyping() {
+  const wrap = document.createElement("div");
+  wrap.className = "hana-msg bot";
+  wrap.id = "typing";
+  const bw = document.createElement("div");
+  bw.className = "bot-wrap";
+  const av = document.createElement("div");
+  av.className = "avatar"; av.textContent = "🌿";
+  const b = document.createElement("div");
+  b.className = "bubble-bot";
+  const dots = document.createElement("div");
+  dots.className = "typing-dots";
+  [0,1,2].forEach(i => {
+    const d = document.createElement("span");
+    d.className = "typing-dot";
+    d.style.animationDelay = `${i*0.18}s`;
+    dots.appendChild(d);
+  });
+  b.appendChild(dots);
+  bw.appendChild(av); bw.appendChild(b);
+  wrap.appendChild(bw);
+  messagesEl.appendChild(wrap);
+  wrap.scrollIntoView({ behavior:"smooth", block:"end" });
+  return wrap;
+}
+
+function sendMsg(text) {
+  const q = (text !== undefined ? text : userinput.value).trim();
+  if (!q) return;
+  userinput.value = "";
+  userinput.style.height = "auto";
+  sendbtn.className = "";
+
+  if (!started) {
+    welcome.style.display = "none";
+    quickEl.style.display = "flex";
+    started = true;
+  }
+
+  appendUserMsg(q);
+  const typingEl = appendTyping();
+
+  // Simulate a brief thinking delay for UX
+  setTimeout(() => {
+    typingEl.remove();
+    const result = search(q);
+    const bubble = result ? buildBubble(result) : buildNotFound(q);
+    appendBotMsg(bubble);
+  }, 420);
+}
+
+// Auto-focus
+userinput.focus();
+</script>
+</body>
+</html>
