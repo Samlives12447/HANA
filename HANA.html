@@ -86,36 +86,6 @@
   .w-h1 em { color:#1a73e8; font-style:normal; }
   .w-p  { font-size:16px; color:#5f6368; line-height:1.6; max-width:460px; margin-bottom:0; }
 
-  /* ── Central search (welcome) ── */
-  .central-search-wrap {
-    margin-top:32px; width:100%; max-width:560px;
-  }
-  .central-search-box {
-    display:flex; gap:10px; align-items:flex-end;
-    border:1px solid #dfe1e5; border-radius:24px;
-    padding:12px 16px;
-    background:#ffffff;
-    box-shadow:0 1px 6px rgba(32,33,36,.1);
-    transition:box-shadow .15s, border-color .15s;
-  }
-  .central-search-box:focus-within {
-    border-color:#c9cdd2;
-    box-shadow:0 1px 8px rgba(32,33,36,.18);
-  }
-  .central-search {
-    flex:1; border:none; outline:none; resize:none;
-    font-size:16px; font-family:inherit; color:#202124;
-    background:transparent; line-height:1.5; max-height:120px;
-  }
-  .central-search::placeholder { color:#9aa0a6; }
-  #centralSendBtn {
-    background:#1a73e8; border:none; cursor:pointer;
-    width:36px; height:36px; border-radius:50%; flex-shrink:0;
-    display:flex; align-items:center; justify-content:center;
-    transition:background .15s;
-  }
-  #centralSendBtn:hover { background:#1765cc; }
-  #centralSendBtn svg { width:18px; height:18px; fill:#ffffff; }
 
   /* ── Messages ── */
   .hana-msg { animation:hana-up .25s ease; }
@@ -165,18 +135,12 @@
 
   /* ── Input ── */
   .input-wrap {
-    position:sticky; bottom:0;
-    background:linear-gradient(to bottom, rgba(255,255,255,0), #ffffff 30%);
-    padding:12px 0 20px;
+    order: -1;
+    background:#ffffff;
+    padding:10px 0 12px;
+    border-bottom: 1px solid #e8eaed;
   }
-  .quick-btns { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
-  .quick-btn {
-    background:#ffffff; border:1px solid #dadce0;
-    color:#1a73e8; padding:6px 14px; border-radius:16px;
-    font-size:12px; cursor:pointer; font-family:inherit;
-    transition:background .15s, border-color .15s;
-  }
-  .quick-btn:hover { background:#f8f9fa; border-color:#c9cdd2; }
+  #messages { order: 1; }
   .input-box {
     display:flex; gap:10px; align-items:flex-end;
     border:1px solid #dfe1e5; border-radius:24px;
@@ -189,7 +153,7 @@
     border-color:#c9cdd2;
     box-shadow:0 1px 8px rgba(32,33,36,.18);
   }
-  #userinput, .central-search {
+  #userinput {
     flex:1; border:none; outline:none; resize:none;
     font-size:15px; font-family:inherit; color:#202124;
     background:transparent; line-height:1.5; max-height:120px;
@@ -245,35 +209,18 @@
       <div class="w-tag">Infinity Foods · HACCP Policy</div>
       <div class="w-h1">How can I <em>help</em> you today?</div>
       <div class="w-p">Ask me anything about food safety, allergens, HACCP procedures, forms, or team contacts.</div>
-      <div class="central-search-wrap">
-        <div class="central-search-box">
-          <textarea class="central-search" id="centralInput" rows="1" placeholder="Ask a question…"></textarea>
-          <button id="centralSendBtn" aria-label="Search">
-            <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-          </button>
-        </div>
-      </div>
     </div>
   </div>
 
-  <div id="bottomInput" style="display:none">
-    <div class="input-wrap">
-      <div class="quick-btns" id="quickbtns">
-        <button class="quick-btn" data-topic="forms">IF forms list</button>
-        <button class="quick-btn" data-topic="gf">GF positive release</button>
-        <button class="quick-btn" data-topic="metal">Metal detector failure</button>
-        <button class="quick-btn" data-topic="allergens">Allergen labelling</button>
-        <button class="quick-btn" data-topic="ncr">IF11 procedure</button>
-        <button class="quick-btn" data-topic="contacts">Recall contacts</button>
-      </div>
-      <div class="input-box">
-        <textarea id="userinput" rows="1" placeholder="Ask a question…"></textarea>
-        <button id="sendbtn" aria-label="Send">
-          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-        </button>
-      </div>
+  <div class="input-wrap">
+    <div class="input-box">
+      <textarea id="userinput" rows="1" placeholder="Ask a question…"></textarea>
+      <button id="sendbtn" aria-label="Send">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
     </div>
   </div>
+
 </div>
 
 <footer class="hana-footer">
@@ -933,22 +880,6 @@ const KB = [
 
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SUGGESTIONS & QUICK TOPICS
-// ─────────────────────────────────────────────────────────────────────────────
-const SUGGESTIONS = [
-  "What do I do if a metal detector fails mid-run?",
-  "Walk me through the GF packing open-up procedure",
-  "What's the corrective action for a failed AllerSnap swab?",
-  "Which IF forms do I need for a quarterly audit?",
-  "What are the batch code formats for packed products?",
-  "How do I do a product recall?",
-];
-
-const QUICK_TOPICS = [
-  "IF forms list", "GF positive release", "Metal detector failure",
-  "Allergen labelling", "IF11 procedure", "Recall contacts",
-];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SEARCH ENGINE
@@ -1054,30 +985,8 @@ const messagesEl = document.getElementById("messages");
 const welcome    = document.getElementById("welcome");
 const userinput  = document.getElementById("userinput");
 const sendbtn    = document.getElementById("sendbtn");
-const quickEl    = document.getElementById("quickbtns");
-const centralInput   = document.getElementById("centralInput");
-const centralSendBtn = document.getElementById("centralSendBtn");
-const bottomInput    = document.getElementById("bottomInput");
 
 let started = false;
-
-// Central search input events
-centralInput.addEventListener("input", () => {
-  centralInput.style.height = "auto";
-  centralInput.style.height = Math.min(centralInput.scrollHeight, 120) + "px";
-});
-centralInput.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMsg(centralInput.value); centralInput.value = ""; centralInput.style.height = "auto"; }
-});
-centralSendBtn.addEventListener("click", () => { sendMsg(centralInput.value); centralInput.value = ""; centralInput.style.height = "auto"; });
-
-// Build quick-topic buttons
-QUICK_TOPICS.forEach(t => {
-  const btn = document.createElement("button");
-  btn.className = "quick-btn"; btn.textContent = t;
-  btn.onclick = () => sendMsg(t);
-  quickEl.appendChild(btn);
-});
 
 // Input events
 userinput.addEventListener("input", () => {
@@ -1151,10 +1060,7 @@ function sendMsg(text) {
 
   if (!started) {
     welcome.style.display = "none";
-    quickEl.style.display = "flex";
-    bottomInput.style.display = "block";
     started = true;
-    setTimeout(() => userinput.focus(), 50);
   }
 
   appendUserMsg(q);
@@ -1169,8 +1075,7 @@ function sendMsg(text) {
   }, 420);
 }
 
-// Auto-focus central input on load
-centralInput.focus();
+userinput.focus();
 
 </script>
 </body>
